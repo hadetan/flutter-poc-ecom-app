@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'common/widgets/loading_view.dart';
 import 'features/auth/providers/auth_provider.dart';
 import 'features/auth/screens/login_screen.dart';
+import 'features/products/screens/products_screen.dart';
 
 void main() {
   runApp(const ProviderScope(child: MyApp()));
@@ -38,17 +39,7 @@ class AuthGate extends ConsumerWidget {
       // LoginScreen reads authProvider itself and shows the failed-login
       // message inline, so this doesn't need its own error branch.
       error: (_, _) => const LoginScreen(),
-      data: (user) => user == null ? const LoginScreen() : const _SignedInPlaceholder(),
+      data: (user) => user == null ? const LoginScreen() : const ProductsScreen(),
     );
-  }
-}
-
-// Replaced with the real ProductsScreen in Task 16, once it exists.
-class _SignedInPlaceholder extends StatelessWidget {
-  const _SignedInPlaceholder();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Scaffold(body: Center(child: Text('Signed in — products screen coming soon.')));
   }
 }
