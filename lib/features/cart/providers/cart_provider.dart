@@ -28,7 +28,7 @@ class CartNotifier extends AsyncNotifier<Cart> {
     }
     final newQuantity = existingQuantity + quantity;
 
-    state = const AsyncLoading();
+    state = const AsyncLoading<Cart>().copyWithPrevious(state);
     state = await AsyncValue.guard(() async {
       final repo = ref.read(cartRepositoryProvider);
       if (_cartId == null) {
@@ -54,7 +54,7 @@ class CartNotifier extends AsyncNotifier<Cart> {
   Future<void> updateQuantity(int productId, int quantity) async {
     if (_cartId == null) return;
 
-    state = const AsyncLoading();
+    state = const AsyncLoading<Cart>().copyWithPrevious(state);
     state = await AsyncValue.guard(() {
       return ref.read(cartRepositoryProvider).updateCart(
             cartId: _cartId!,
@@ -78,7 +78,7 @@ class CartNotifier extends AsyncNotifier<Cart> {
       return;
     }
 
-    state = const AsyncLoading();
+    state = const AsyncLoading<Cart>().copyWithPrevious(state);
     state = await AsyncValue.guard(() {
       // merge:true can only add/update a line, never delete one, so
       // removal has to replace the whole list instead.

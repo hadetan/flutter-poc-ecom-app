@@ -36,12 +36,15 @@ class _FakeCartRepository implements CartRepository {
   final List<_CreateCall> createCalls = [];
   final List<_UpdateCall> updateCalls = [];
   final List<int> deleteCalls = [];
+  final Map<int, List<CartLineRequest>> _linesByCartId = {};
   int _nextCartId = 500;
 
   @override
   Future<Cart> createCart({required int userId, required List<CartLineRequest> products}) async {
     createCalls.add(_CreateCall(userId, products));
-    return _cartFrom(_nextCartId++, products);
+    final cartId = _nextCartId++;
+    _linesByCartId[cartId] = List.of(products);
+    return _cartFrom(cartId, _linesByCartId[cartId]!);
   }
 
   @override
@@ -51,7 +54,23 @@ class _FakeCartRepository implements CartRepository {
     required bool merge,
   }) async {
     updateCalls.add(_UpdateCall(cartId, products, merge));
-    return _cartFrom(cartId, products);
+    final List<CartLineRequest> newLines;
+    if (merge) {
+      final existing = List.of(_linesByCartId[cartId] ?? const <CartLineRequest>[]);
+      for (final incoming in products) {
+        final index = existing.indexWhere((line) => line.productId == incoming.productId);
+        if (index >= 0) {
+          existing[index] = incoming;
+        } else {
+          existing.add(incoming);
+        }
+      }
+      newLines = existing;
+    } else {
+      newLines = List.of(products);
+    }
+    _linesByCartId[cartId] = newLines;
+    return _cartFrom(cartId, newLines);
   }
 
   @override
