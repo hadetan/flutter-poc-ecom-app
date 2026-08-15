@@ -130,7 +130,7 @@ class ProductListNotifier extends AsyncNotifier<ProductListState> {
       minPrice: current.minPrice,
       maxPrice: current.maxPrice,
     );
-    state = const AsyncLoading();
+    state = const AsyncLoading<ProductListState>().copyWithPrevious(state);
     state = await AsyncValue.guard(() => _load(filters));
   }
 
@@ -144,13 +144,13 @@ class ProductListNotifier extends AsyncNotifier<ProductListState> {
       minPrice: current.minPrice,
       maxPrice: current.maxPrice,
     );
-    state = const AsyncLoading();
+    state = const AsyncLoading<ProductListState>().copyWithPrevious(state);
     state = await AsyncValue.guard(() => _load(filters));
   }
 
   Future<void> setSort({required String sortBy, required String order}) async {
     final current = state.value?.filters ?? const ProductFilters();
-    state = const AsyncLoading();
+    state = const AsyncLoading<ProductListState>().copyWithPrevious(state);
     state = await AsyncValue.guard(() => _load(current.copyWith(sortBy: sortBy, order: order)));
   }
 
@@ -164,7 +164,7 @@ class ProductListNotifier extends AsyncNotifier<ProductListState> {
       minPrice: minPrice,
       maxPrice: maxPrice,
     );
-    state = const AsyncLoading();
+    state = const AsyncLoading<ProductListState>().copyWithPrevious(state);
     state = await AsyncValue.guard(() => _load(filters));
   }
 
@@ -201,7 +201,7 @@ class ProductListNotifier extends AsyncNotifier<ProductListState> {
 
   Future<void> refresh() async {
     final filters = state.value?.filters ?? const ProductFilters();
-    state = const AsyncLoading();
+    state = const AsyncLoading<ProductListState>().copyWithPrevious(state);
     state = await AsyncValue.guard(() => _load(filters));
   }
 }
