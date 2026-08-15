@@ -6,7 +6,6 @@ import '../../../models/cart_line_request.dart';
 
 abstract class CartRepository {
   Future<Cart> createCart({required int userId, required List<CartLineRequest> products});
-  Future<Cart> updateCart({required int cartId, required List<CartLineRequest> products, required bool merge});
   Future<void> deleteCart(int cartId);
 }
 
@@ -20,23 +19,6 @@ class DioCartRepository implements CartRepository {
     try {
       final response = await _dio.post('/carts/add', data: {
         'userId': userId,
-        'products': products.map((p) => p.toJson()).toList(),
-      });
-      return Cart.fromJson(response.data as Map<String, dynamic>);
-    } on DioException catch (e) {
-      throw AppException(_messageFor(e));
-    }
-  }
-
-  @override
-  Future<Cart> updateCart({
-    required int cartId,
-    required List<CartLineRequest> products,
-    required bool merge,
-  }) async {
-    try {
-      final response = await _dio.put('/carts/$cartId', data: {
-        'merge': merge,
         'products': products.map((p) => p.toJson()).toList(),
       });
       return Cart.fromJson(response.data as Map<String, dynamic>);

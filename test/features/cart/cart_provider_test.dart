@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_poc/core/error/app_exception.dart';
 import 'package:flutter_poc/features/auth/providers/auth_provider.dart';
 import 'package:flutter_poc/features/cart/data/cart_repository.dart';
 import 'package:flutter_poc/features/cart/providers/cart_provider.dart';
@@ -25,57 +26,27 @@ class _CreateCall {
   final List<CartLineRequest> products;
 }
 
-class _UpdateCall {
-  _UpdateCall(this.cartId, this.products, this.merge);
-  final int cartId;
-  final List<CartLineRequest> products;
-  final bool merge;
-}
-
+// Mirrors the live API: every createCart() call is independent — there is
+// no way to patch a previously-returned cart id, so the fake doesn't track
+// any cross-call state either.
 class _FakeCartRepository implements CartRepository {
   final List<_CreateCall> createCalls = [];
-  final List<_UpdateCall> updateCalls = [];
   final List<int> deleteCalls = [];
-  final Map<int, List<CartLineRequest>> _linesByCartId = {};
+  bool deleteShouldFail = false;
   int _nextCartId = 500;
 
   @override
   Future<Cart> createCart({required int userId, required List<CartLineRequest> products}) async {
     createCalls.add(_CreateCall(userId, products));
-    final cartId = _nextCartId++;
-    _linesByCartId[cartId] = List.of(products);
-    return _cartFrom(cartId, _linesByCartId[cartId]!);
-  }
-
-  @override
-  Future<Cart> updateCart({
-    required int cartId,
-    required List<CartLineRequest> products,
-    required bool merge,
-  }) async {
-    updateCalls.add(_UpdateCall(cartId, products, merge));
-    final List<CartLineRequest> newLines;
-    if (merge) {
-      final existing = List.of(_linesByCartId[cartId] ?? const <CartLineRequest>[]);
-      for (final incoming in products) {
-        final index = existing.indexWhere((line) => line.productId == incoming.productId);
-        if (index >= 0) {
-          existing[index] = incoming;
-        } else {
-          existing.add(incoming);
-        }
-      }
-      newLines = existing;
-    } else {
-      newLines = List.of(products);
-    }
-    _linesByCartId[cartId] = newLines;
-    return _cartFrom(cartId, newLines);
+    return _cartFrom(_nextCartId++, products);
   }
 
   @override
   Future<void> deleteCart(int cartId) async {
     deleteCalls.add(cartId);
+    if (deleteShouldFail) {
+      throw const AppException("Cart with id '500' not found");
+    }
   }
 
   Cart _cartFrom(int id, List<CartLineRequest> products) {
@@ -121,7 +92,6 @@ void main() {
       cartRepositoryProvider.overrideWithValue(repo),
     ]);
     addTearDown(container.dispose);
-    // Pre-initialize authProvider
     await container.read(authProvider.future);
     return container;
   }
@@ -138,7 +108,7 @@ void main() {
     expect(container.read(cartProvider).value?.totalQuantity, 2);
   });
 
-  test('adding an item that already exists sends the new total quantity', () async {
+  test('adding an item that already exists resends the full list with the new total quantity', () async {
     final repo = _FakeCartRepository();
     final container = await buildContainer(repo);
     await container.read(cartProvider.future);
@@ -146,13 +116,28 @@ void main() {
 
     await container.read(cartProvider.notifier).addItem(_product(id: 1), quantity: 3);
 
-    // merge:true replaces rather than sums server-side, so the notifier
-    // must send 2 + 3 = 5, not just 3.
-    expect(repo.updateCalls.single.merge, isTrue);
-    expect(repo.updateCalls.single.products.single.quantity, 5);
+    // No PUT/merge exists for this API in practice (see class comment on
+    // CartNotifier) — every mutation resends the whole list, so this must
+    // be a single line with 2 + 3 = 5, not a duplicate line or just 3.
+    expect(repo.createCalls, hasLength(2));
+    final secondCall = repo.createCalls.last;
+    expect(secondCall.products, hasLength(1));
+    expect(secondCall.products.single.quantity, 5);
   });
 
-  test('updateQuantity sends a single-line merge:true request', () async {
+  test('adding a second, different item resends the list with both lines', () async {
+    final repo = _FakeCartRepository();
+    final container = await buildContainer(repo);
+    await container.read(cartProvider.future);
+    await container.read(cartProvider.notifier).addItem(_product(id: 1), quantity: 1);
+
+    await container.read(cartProvider.notifier).addItem(_product(id: 2), quantity: 1);
+
+    final secondCall = repo.createCalls.last;
+    expect(secondCall.products.map((p) => p.productId), containsAll([1, 2]));
+  });
+
+  test('updateQuantity resends the list with the updated quantity for that line', () async {
     final repo = _FakeCartRepository();
     final container = await buildContainer(repo);
     await container.read(cartProvider.future);
@@ -160,11 +145,10 @@ void main() {
 
     await container.read(cartProvider.notifier).updateQuantity(1, 7);
 
-    expect(repo.updateCalls.last.merge, isTrue);
-    expect(repo.updateCalls.last.products.single.quantity, 7);
+    expect(repo.createCalls.last.products.single.quantity, 7);
   });
 
-  test('removing one of several items sends merge:false with the rest', () async {
+  test('removing one of several items resends the list without it', () async {
     final repo = _FakeCartRepository();
     final container = await buildContainer(repo);
     await container.read(cartProvider.future);
@@ -173,12 +157,10 @@ void main() {
 
     await container.read(cartProvider.notifier).removeItem(1);
 
-    final lastUpdate = repo.updateCalls.last;
-    expect(lastUpdate.merge, isFalse);
-    expect(lastUpdate.products.map((p) => p.productId), [2]);
+    expect(repo.createCalls.last.products.map((p) => p.productId), [2]);
   });
 
-  test('removing the last item deletes the cart instead of updating it', () async {
+  test('removing the last item deletes the cart instead of recreating it', () async {
     final repo = _FakeCartRepository();
     final container = await buildContainer(repo);
     await container.read(cartProvider.future);
@@ -200,5 +182,21 @@ void main() {
 
     expect(repo.deleteCalls, hasLength(1));
     expect(container.read(cartProvider).value, Cart.empty);
+  });
+
+  test('clear resets local state even when the delete call fails', () async {
+    // The live API never actually persists a POST-created cart, so
+    // deleting it almost always 404s — clear() must not let that failure
+    // propagate or leave the cart looking non-empty.
+    final repo = _FakeCartRepository()..deleteShouldFail = true;
+    final container = await buildContainer(repo);
+    await container.read(cartProvider.future);
+    await container.read(cartProvider.notifier).addItem(_product(id: 1), quantity: 1);
+
+    await container.read(cartProvider.notifier).clear();
+
+    expect(repo.deleteCalls, hasLength(1));
+    expect(container.read(cartProvider).value, Cart.empty);
+    expect(container.read(cartProvider).hasError, isFalse);
   });
 }
