@@ -131,7 +131,11 @@ class ProductListNotifier extends AsyncNotifier<ProductListState> {
       maxPrice: current.maxPrice,
     );
     state = const AsyncLoading<ProductListState>().copyWithPrevious(state);
-    state = await AsyncValue.guard(() => _load(filters));
+    try {
+      state = AsyncData(await _load(filters));
+    } catch (err, stack) {
+      state = AsyncError<ProductListState>(err, stack).copyWithPrevious(state);
+    }
   }
 
   Future<void> setCategory(String? category) async {
@@ -145,13 +149,21 @@ class ProductListNotifier extends AsyncNotifier<ProductListState> {
       maxPrice: current.maxPrice,
     );
     state = const AsyncLoading<ProductListState>().copyWithPrevious(state);
-    state = await AsyncValue.guard(() => _load(filters));
+    try {
+      state = AsyncData(await _load(filters));
+    } catch (err, stack) {
+      state = AsyncError<ProductListState>(err, stack).copyWithPrevious(state);
+    }
   }
 
   Future<void> setSort({required String sortBy, required String order}) async {
     final current = state.value?.filters ?? const ProductFilters();
     state = const AsyncLoading<ProductListState>().copyWithPrevious(state);
-    state = await AsyncValue.guard(() => _load(current.copyWith(sortBy: sortBy, order: order)));
+    try {
+      state = AsyncData(await _load(current.copyWith(sortBy: sortBy, order: order)));
+    } catch (err, stack) {
+      state = AsyncError<ProductListState>(err, stack).copyWithPrevious(state);
+    }
   }
 
   Future<void> setPriceRange({double? minPrice, double? maxPrice}) async {
@@ -165,7 +177,11 @@ class ProductListNotifier extends AsyncNotifier<ProductListState> {
       maxPrice: maxPrice,
     );
     state = const AsyncLoading<ProductListState>().copyWithPrevious(state);
-    state = await AsyncValue.guard(() => _load(filters));
+    try {
+      state = AsyncData(await _load(filters));
+    } catch (err, stack) {
+      state = AsyncError<ProductListState>(err, stack).copyWithPrevious(state);
+    }
   }
 
   Future<void> loadMore() async {
@@ -202,7 +218,11 @@ class ProductListNotifier extends AsyncNotifier<ProductListState> {
   Future<void> refresh() async {
     final filters = state.value?.filters ?? const ProductFilters();
     state = const AsyncLoading<ProductListState>().copyWithPrevious(state);
-    state = await AsyncValue.guard(() => _load(filters));
+    try {
+      state = AsyncData(await _load(filters));
+    } catch (err, stack) {
+      state = AsyncError<ProductListState>(err, stack).copyWithPrevious(state);
+    }
   }
 }
 

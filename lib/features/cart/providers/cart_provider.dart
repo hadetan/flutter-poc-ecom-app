@@ -29,39 +29,47 @@ class CartNotifier extends AsyncNotifier<Cart> {
     final newQuantity = existingQuantity + quantity;
 
     state = const AsyncLoading<Cart>().copyWithPrevious(state);
-    state = await AsyncValue.guard(() async {
-      final repo = ref.read(cartRepositoryProvider);
-      if (_cartId == null) {
-        final userId = ref.read(authProvider).value!.id;
-        final cart = await repo.createCart(
-          userId: userId,
-          products: [CartLineRequest(productId: product.id, quantity: newQuantity)],
-        );
-        _cartId = cart.id;
-        return cart;
-      }
-      // merge:true upserts by product id — sending the new total is what
-      // makes this behave like "increment", since a bare re-send of the
-      // added quantity would overwrite rather than add.
-      return repo.updateCart(
-        cartId: _cartId!,
-        merge: true,
+    try {
+      state = AsyncData(await _addItem(product, newQuantity));
+    } catch (err, stack) {
+      state = AsyncError<Cart>(err, stack).copyWithPrevious(state);
+    }
+  }
+
+  Future<Cart> _addItem(Product product, int newQuantity) async {
+    final repo = ref.read(cartRepositoryProvider);
+    if (_cartId == null) {
+      final userId = ref.read(authProvider).value!.id;
+      final cart = await repo.createCart(
+        userId: userId,
         products: [CartLineRequest(productId: product.id, quantity: newQuantity)],
       );
-    });
+      _cartId = cart.id;
+      return cart;
+    }
+    // merge:true upserts by product id — sending the new total is what
+    // makes this behave like "increment", since a bare re-send of the
+    // added quantity would overwrite rather than add.
+    return repo.updateCart(
+      cartId: _cartId!,
+      merge: true,
+      products: [CartLineRequest(productId: product.id, quantity: newQuantity)],
+    );
   }
 
   Future<void> updateQuantity(int productId, int quantity) async {
     if (_cartId == null) return;
 
     state = const AsyncLoading<Cart>().copyWithPrevious(state);
-    state = await AsyncValue.guard(() {
-      return ref.read(cartRepositoryProvider).updateCart(
+    try {
+      state = AsyncData(await ref.read(cartRepositoryProvider).updateCart(
             cartId: _cartId!,
             merge: true,
             products: [CartLineRequest(productId: productId, quantity: quantity)],
-          );
-    });
+          ));
+    } catch (err, stack) {
+      state = AsyncError<Cart>(err, stack).copyWithPrevious(state);
+    }
   }
 
   Future<void> removeItem(int productId) async {
@@ -79,11 +87,15 @@ class CartNotifier extends AsyncNotifier<Cart> {
     }
 
     state = const AsyncLoading<Cart>().copyWithPrevious(state);
-    state = await AsyncValue.guard(() {
+    try {
       // merge:true can only add/update a line, never delete one, so
       // removal has to replace the whole list instead.
-      return ref.read(cartRepositoryProvider).updateCart(cartId: _cartId!, merge: false, products: remainingLines);
-    });
+      state = AsyncData(
+        await ref.read(cartRepositoryProvider).updateCart(cartId: _cartId!, merge: false, products: remainingLines),
+      );
+    } catch (err, stack) {
+      state = AsyncError<Cart>(err, stack).copyWithPrevious(state);
+    }
   }
 
   Future<void> clear() async {

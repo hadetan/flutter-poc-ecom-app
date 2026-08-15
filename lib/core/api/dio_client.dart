@@ -85,6 +85,9 @@ class DioClient {
     } on DioException {
       await _tokenStorage.clear();
       return false;
+    } catch (_) {
+      await _tokenStorage.clear();
+      return false;
     }
   }
 }
