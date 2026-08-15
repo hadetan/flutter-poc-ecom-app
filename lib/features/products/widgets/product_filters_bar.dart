@@ -55,6 +55,7 @@ class _ProductFiltersBarState extends ConsumerState<ProductFiltersBar> {
                 loading: () => const LinearProgressIndicator(),
                 error: (_, _) => const SizedBox.shrink(),
                 data: (categories) => DropdownButtonFormField<String?>(
+                  key: ValueKey(filters?.category),
                   decoration: const InputDecoration(labelText: 'Category'),
                   initialValue: filters?.category,
                   items: [
@@ -69,6 +70,7 @@ class _ProductFiltersBarState extends ConsumerState<ProductFiltersBar> {
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
+                key: ValueKey('${filters?.sortBy}_${filters?.order}'),
                 decoration: const InputDecoration(labelText: 'Sort by'),
                 initialValue: '${filters?.sortBy ?? 'title'}_${filters?.order ?? 'asc'}',
                 items: _sortOptions.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value.$1))).toList(),
